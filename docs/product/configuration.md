@@ -39,6 +39,9 @@ backend is printed by the CLI and stored as `index_meta.indexer_backend`.
 Changing this setting does not change the graph schema. Node and Rust are
 required to produce equivalent graph output.
 
+See [Indexer Backends](indexer-backends.md) for npm packaging, supported native
+targets, local Cargo builds, fallback behavior, and troubleshooting.
+
 ### `unused.addressableRoots` — `"auto" | "on" | "off"` (default `"auto"`)
 
 Controls whether Addressable entries are treated as **roots** (entry points) in

@@ -11,6 +11,8 @@ to fill the directory.
   sync.
 - `reindexing-workflow.md` - Practical `index_project` refresh, recovery, and
   GUID-identity workflow for users and agents.
+- `indexer-backends.md` - Node and Rust backend selection, npm native packages,
+  local Cargo builds, fallback behavior, and supported platforms.
 
 ## Update Rule
 

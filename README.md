@@ -100,6 +100,10 @@ Prebuilt native packages target Windows x64, Linux x64 GNU, macOS x64, and
 macOS arm64. Users do not need Cargo or a Rust toolchain. Other platforms
 continue to use Node.
 
+See [docs/product/indexer-backends.md](docs/product/indexer-backends.md) for
+installation, source-build, fallback, verification, and troubleshooting
+details.
+
 Add this to your **Unity project's** `.gitignore` — ignore the live index, but
 commit the config and (optional) shared snapshot:
 
