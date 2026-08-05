@@ -39,8 +39,12 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:native": "node scripts/benchmark-indexer-backends.mjs 200",
     "benchmark:indexer": "node scripts/benchmark-indexer.mjs",
+    "benchmark:indexer-backends": "node scripts/benchmark-indexer-backends.mjs",
     "benchmark:rust-extractor": "node scripts/benchmark-rust-extractor.mjs",
+    "build:native": "napi build --cwd rust/uasset-ref-native --platform --release",
+    "build:native:debug": "napi build --cwd rust/uasset-ref-native --platform",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.viewer.json --noEmit",
     "build:viewer": "vite build --config vite.viewer.config.ts",
     "build": "tsc -p tsconfig.build.json && node scripts/copy-public.mjs && npm run build:viewer",
@@ -51,6 +55,7 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "@napi-rs/cli": "^3.8.2",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.10.0",
     "@types/react": "^19.2.18",
@@ -81,6 +86,9 @@
     "three": "0.185.1",
     "zod": "^4.4.3",
     "zustand": "^5.0.14"
+  },
+  "optionalDependencies": {
+    "unity-asset-reference-mcp-native": "0.3.3"
   },
   "allowScripts": {
     "better-sqlite3@12.11.1": true,

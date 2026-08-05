@@ -12,7 +12,37 @@ on:
   workflow_dispatch:
 
 jobs:
+  build-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: npm ci
+      - run: npm run build
+      - run: npx napi build --cwd rust/uasset-ref-native --platform --release --target ${{ matrix.target }}
+      - run: npm run test:native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.target }}
+          path: rust/uasset-ref-native/*.node
+          if-no-files-found: error
+
   publish:
+    needs: build-native
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -28,6 +58,38 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: rust/uasset-ref-native/artifacts
+          merge-multiple: true
+      - name: Prepare native npm packages
+        run: |
+          MAIN_VERSION=$(node -p "require('./package.json').version")
+          NATIVE_VERSION=$(node -p "require('./rust/uasset-ref-native/package.json').version")
+          test "$MAIN_VERSION" = "$NATIVE_VERSION"
+          npx napi create-npm-dirs --cwd rust/uasset-ref-native
+          npx napi artifacts --cwd rust/uasset-ref-native --output-dir artifacts --npm-dir npm
+      - name: Publish native packages if version is new
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          for DIR in rust/uasset-ref-native/npm/*; do
+            NAME=$(node -p "require('./$DIR/package.json').name")
+            VERSION=$(node -p "require('./$DIR/package.json').version")
+            if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
+              echo "::notice::$NAME@$VERSION already on npm - skipping publish."
+            else
+              npm publish "$DIR" --access public --provenance
+            fi
+          done
+          NAME=$(node -p "require('./rust/uasset-ref-native/package.json').name")
+          VERSION=$(node -p "require('./rust/uasset-ref-native/package.json').version")
+          if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
+            echo "::notice::$NAME@$VERSION already on npm - skipping publish."
+          else
+            npm publish ./rust/uasset-ref-native --access public --provenance
+          fi
       - name: Publish if version is new
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

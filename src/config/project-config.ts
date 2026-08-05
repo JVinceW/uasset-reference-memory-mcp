@@ -2,8 +2,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export type AddressableRoots = "auto" | "on" | "off";
+export type IndexerBackend = "node" | "rust" | "auto";
 
 export interface ProjectConfig {
+  /** Extraction backend preference. Node remains the stable default. */
+  indexerBackend: IndexerBackend;
   unused: {
     /** Whether to treat Addressable entries as roots: auto (if present) | on | off. */
     addressableRoots: AddressableRoots;
@@ -17,11 +20,13 @@ export interface ProjectConfig {
 }
 
 export const DEFAULT_CONFIG: ProjectConfig = {
+  indexerBackend: "node",
   unused: { addressableRoots: "auto" },
   scan: { ignore: [], ignoreDefaults: true },
 };
 
 const VALID_ROOTS: AddressableRoots[] = ["auto", "on", "off"];
+const VALID_BACKENDS: IndexerBackend[] = ["node", "rust", "auto"];
 
 /** Parse config JSON, merging over defaults and dropping invalid/unknown values. */
 export function parseConfig(json: string): ProjectConfig {
@@ -32,6 +37,7 @@ export function parseConfig(json: string): ProjectConfig {
     return DEFAULT_CONFIG;
   }
   const obj = raw as {
+    indexerBackend?: unknown;
     unused?: { addressableRoots?: unknown };
     scan?: { ignore?: unknown; ignoreDefaults?: unknown };
   };
@@ -49,7 +55,12 @@ export function parseConfig(json: string): ProjectConfig {
       ? obj.scan.ignoreDefaults
       : DEFAULT_CONFIG.scan.ignoreDefaults;
 
-  return { unused: { addressableRoots }, scan: { ignore, ignoreDefaults } };
+  const backend = obj?.indexerBackend;
+  const indexerBackend = VALID_BACKENDS.includes(backend as IndexerBackend)
+    ? (backend as IndexerBackend)
+    : DEFAULT_CONFIG.indexerBackend;
+
+  return { indexerBackend, unused: { addressableRoots }, scan: { ignore, ignoreDefaults } };
 }
 
 /** Load the project config next to the index db, or defaults if absent/invalid. */

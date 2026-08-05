@@ -18,12 +18,17 @@ describe("parseArgs", () => {
   });
 
   test("honors --force and --db and --unity in any order", () => {
-    const a = parseArgs(["index", "--force", "--db", "/x/y.db", "--unity", "2022.3", "--concurrency", "4", "/proj"]);
+    const a = parseArgs(["index", "--force", "--db", "/x/y.db", "--unity", "2022.3", "--concurrency", "4", "--backend", "rust", "/proj"]);
     expect(a.force).toBe(true);
     expect(a.dbPath).toBe("/x/y.db");
     expect(a.unityVersion).toBe("2022.3");
     expect(a.concurrency).toBe(4);
+    expect(a.backend).toBe("rust");
     expect(a.projectRoot).toBe("/proj");
+  });
+
+  test("ignores an invalid backend override", () => {
+    expect(parseArgs(["index", "--backend", "native", "/proj"]).backend).toBeUndefined();
   });
 
   test("returns help command for empty or unknown input", () => {

@@ -10,6 +10,7 @@ future per-project settings.
 
 ```json
 {
+  "indexerBackend": "node",
   "unused": {
     "addressableRoots": "auto"
   },
@@ -21,6 +22,22 @@ future per-project settings.
 ```
 
 ## Options
+
+### `indexerBackend` - `"node" | "rust" | "auto"` (default `"node"`)
+
+Selects the YAML reference and Addressables extraction backend used during
+indexing:
+
+- `node` always uses the TypeScript implementation and has no native runtime
+  requirement.
+- `rust` requires the optional `napi-rs` addon and fails when no compatible
+  native package is installed.
+- `auto` uses Rust when the addon loads and otherwise falls back to Node.
+
+The CLI `--backend` value overrides the project config for one run. The actual
+backend is printed by the CLI and stored as `index_meta.indexer_backend`.
+Changing this setting does not change the graph schema. Node and Rust are
+required to produce equivalent graph output.
 
 ### `unused.addressableRoots` — `"auto" | "on" | "off"` (default `"auto"`)
 

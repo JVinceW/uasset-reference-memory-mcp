@@ -5,7 +5,18 @@ import { parseConfig, configPathFor, DEFAULT_CONFIG } from "./project-config.js"
 describe("parseConfig", () => {
   test("returns defaults for empty or absent config", () => {
     expect(parseConfig("{}")).toEqual(DEFAULT_CONFIG);
+    expect(DEFAULT_CONFIG.indexerBackend).toBe("node");
     expect(DEFAULT_CONFIG.unused.addressableRoots).toBe("auto");
+  });
+
+  test("reads valid indexer backend preferences", () => {
+    expect(parseConfig('{"indexerBackend":"node"}').indexerBackend).toBe("node");
+    expect(parseConfig('{"indexerBackend":"rust"}').indexerBackend).toBe("rust");
+    expect(parseConfig('{"indexerBackend":"auto"}').indexerBackend).toBe("auto");
+  });
+
+  test("falls back to Node for an invalid indexer backend", () => {
+    expect(parseConfig('{"indexerBackend":"native"}').indexerBackend).toBe("node");
   });
 
   test("reads a valid addressableRoots setting", () => {

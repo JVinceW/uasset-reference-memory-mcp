@@ -1,0 +1,33 @@
+{
+  "name": "unity-asset-reference-mcp-native",
+  "version": "0.3.3",
+  "description": "Optional native extraction backend for unity-asset-reference-mcp",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JVinceW/uasset-reference-memory-mcp.git"
+  },
+  "napi": {
+    "binaryName": "uasset-ref-indexer",
+    "targets": [
+      "x86_64-pc-windows-msvc",
+      "x86_64-unknown-linux-gnu"
+    ]
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "optionalDependencies": {
+    "unity-asset-reference-mcp-native-win32-x64-msvc": "0.3.3",
+    "unity-asset-reference-mcp-native-linux-x64-gnu": "0.3.3"
+  }
+}

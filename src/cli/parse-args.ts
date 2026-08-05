@@ -1,4 +1,5 @@
 import { isAbsolute, join, resolve } from "node:path";
+import type { IndexerBackend } from "../config/project-config.js";
 
 export type CliCommand = "index" | "snapshot" | "restore" | "export-json" | "verify-index" | "help";
 
@@ -15,6 +16,7 @@ export interface CliArgs {
   verifyJsonPath?: string;
   unityVersion?: string;
   concurrency?: number;
+  backend?: IndexerBackend;
 }
 
 const COMMANDS = new Set(["index", "snapshot", "restore", "export-json", "verify-index"]);
@@ -35,6 +37,7 @@ export function parseArgs(argv: string[], cwd = process.cwd()): CliArgs {
   let verifyJsonPath: string | undefined;
   let unityVersion: string | undefined;
   let concurrency: number | undefined;
+  let backend: IndexerBackend | undefined;
   let root: string | undefined;
 
   for (let i = 1; i < argv.length; i++) {
@@ -48,6 +51,10 @@ export function parseArgs(argv: string[], cwd = process.cwd()): CliArgs {
     else if (arg === "--concurrency") {
       const value = Number(argv[++i]);
       if (Number.isFinite(value)) concurrency = value;
+    }
+    else if (arg === "--backend") {
+      const value = argv[++i];
+      if (value === "node" || value === "rust" || value === "auto") backend = value;
     }
     else if (!arg.startsWith("--")) root = arg;
   }
@@ -63,5 +70,6 @@ export function parseArgs(argv: string[], cwd = process.cwd()): CliArgs {
     verifyJsonPath,
     unityVersion,
     concurrency,
+    backend,
   };
 }

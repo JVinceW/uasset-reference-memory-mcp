@@ -83,6 +83,22 @@ transactional and serialized:
 unity-asset-reference-mcp-index index /path/to/UnityProject --concurrency 4
 ```
 
+The optional in-process Rust backend parallelizes YAML reference and
+Addressables parsing across CPU cores. Node remains the default and requires no
+native addon. Select a backend with `--backend node|rust|auto` or the project
+configuration below:
+
+```bash
+unity-asset-reference-mcp-index index /path/to/UnityProject --backend rust
+```
+
+- `node` always uses the TypeScript parser.
+- `rust` requires a compatible native addon and fails clearly when unavailable.
+- `auto` uses Rust when the addon is available and otherwise falls back to Node.
+
+Prebuilt native packages initially target Windows x64 and Linux x64 GNU. Users
+do not need Cargo or a Rust toolchain. Other platforms continue to use Node.
+
 Add this to your **Unity project's** `.gitignore` — ignore the live index, but
 commit the config and (optional) shared snapshot:
 
@@ -231,10 +247,14 @@ Optional per-project `.asset-memory/config.json` (see
 
 ```json
 {
+  "indexerBackend": "node",
   "unused": { "addressableRoots": "auto" },
   "scan":   { "ignore": ["**/ThirdParty/**", "*.bak"], "ignoreDefaults": true }
 }
 ```
+
+- `indexerBackend` (`node`|`rust`|`auto`) - extraction backend preference.
+  The default is `node`; `--backend` overrides it for one index run.
 
 - `unused.addressableRoots` (`auto`\|`on`\|`off`) — count Addressable entries as
   roots for unused detection (query-time; `auto` = on if the project uses
@@ -275,8 +295,10 @@ not migrated in place.
 npm install
 npm test        # vitest
 npm run build   # tsc + copy web assets to dist/
+npm run build:native  # build the optional host-platform napi-rs addon
 npm run benchmark:indexer  # controlled 2,000-asset concurrency benchmark
 npm run benchmark:rust-extractor  # compare Node and Rust reference extraction
+npm run benchmark:indexer-backends  # full Node/Rust project + package comparison
 ```
 
 This repo uses a Git-native, text-first development workflow (see

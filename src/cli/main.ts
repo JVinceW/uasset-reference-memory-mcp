@@ -24,7 +24,7 @@ const VERSION: string | null = (() => {
 const HELP = `unity-asset-reference-mcp-index — Unity asset reference graph CLI
 
 Usage:
-  unity-asset-reference-mcp-index index    [projectRoot] [--force] [--snapshot] [--db <path>] [--unity <ver>] [--concurrency <n>]
+  unity-asset-reference-mcp-index index    [projectRoot] [--force] [--snapshot] [--db <path>] [--unity <ver>] [--concurrency <n>] [--backend <node|rust|auto>]
   unity-asset-reference-mcp-index snapshot    [projectRoot] [--db <path>]              # export a shareable snapshot
   unity-asset-reference-mcp-index restore     [projectRoot] [--db <path>]              # rebuild the live index from a snapshot
   unity-asset-reference-mcp-index export-json [projectRoot] [--db <path>] [--out <p>]  # write a git-diffable graph.json
@@ -131,6 +131,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     force: args.force,
     unityVersion: args.unityVersion,
     concurrency: args.concurrency,
+    backend: args.backend,
   });
   const ms = Date.now() - started;
 
@@ -140,6 +141,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   console.log(`  unresolved: ${s.unresolvedCount}`);
   console.log(`  changes:    +${s.added} ~${s.updated} -${s.removed} =${s.unchanged}`);
   console.log(`  warnings:   ${s.warnings.length}`);
+  console.log(`  backend:    ${s.backend}`);
   for (const w of s.warnings.slice(0, 10)) console.log(`    [${w.kind}] ${w.path}`);
   if (s.warnings.length > 10) console.log(`    ... and ${s.warnings.length - 10} more`);
   console.log(`  db:         ${args.dbPath}  (${ms} ms)`);

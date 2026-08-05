@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { GraphStore } from "../store/graph-store.js";
 import { scanProject, buildIgnore } from "./meta-scanner.js";
-import { loadConfig, configPathFor } from "../config/project-config.js";
+import { loadConfig, configPathFor, type IndexerBackend } from "../config/project-config.js";
 import { BUILTIN_NODES } from "./builtins.js";
 import { assertUniqueAssetGuids } from "./guid-validation.js";
 import { readSerializationMode } from "./project-settings.js";
@@ -16,12 +16,17 @@ import {
 import { SCHEMA_VERSION } from "../store/schema.js";
 import type { AssetNode, AssetType, Edge, ScanResult, ScanWarning, UnresolvedRef } from "./types.js";
 import { normalizeConcurrency, mapWithConcurrency } from "../util/async.js";
+import {
+  selectIndexerBackend,
+  type SelectedIndexerBackend,
+} from "./native-backend.js";
 
 export interface IndexOptions {
   dbPath: string;
   force?: boolean;
   unityVersion?: string;
   concurrency?: number;
+  backend?: IndexerBackend;
   scan?: (projectRoot: string, ignore?: (name: string, relPath: string) => boolean) => Promise<ScanResult>;
 }
 
@@ -35,6 +40,7 @@ export interface IndexSummary {
   removed: number;
   unchanged: number;
   timings: IndexTimings;
+  backend: Exclude<IndexerBackend, "auto">;
 }
 
 export interface IndexTimings {
@@ -89,6 +95,7 @@ export async function indexProject(
       throw new BinarySerializationError();
     }
     const config = loadConfig(configPathFor(dbPath));
+    const backend = await selectIndexerBackend(opts.backend ?? config.indexerBackend);
     const scanStartedAt = performance.now();
     const result = await scan(projectRoot, buildIgnore(config.scan));
     const scanMs = performance.now() - scanStartedAt;
@@ -106,7 +113,9 @@ export async function indexProject(
     // Built-in sentinel guids resolve against synthetic nodes so references to
     // them are edges, not broken refs (US-004). They are stored as infrastructure
     // but excluded from the user-facing change counts.
-    const resolve = buildResolver([...BUILTIN_NODES, ...result.nodes]);
+    const resolverNodes = [...BUILTIN_NODES, ...result.nodes];
+    const resolve = buildResolver(resolverNodes);
+    const nativeTargets = backend.name === "rust" ? buildNativeTargets(resolverNodes) : {};
     const warnings = [...result.warnings];
     const timings = { extractionMs: 0, writeMs: 0 };
     const builtinWriteStartedAt = performance.now();
@@ -115,14 +124,35 @@ export async function indexProject(
 
     const applyStartedAt = performance.now();
     const counts = incremental
-      ? await applyIncremental(store, projectRoot, result.nodes, resolve, warnings, timings, concurrency)
-      : await applyFresh(store, projectRoot, result.nodes, resolve, warnings, timings, concurrency);
+      ? await applyIncremental(
+          store,
+          projectRoot,
+          result.nodes,
+          resolve,
+          nativeTargets,
+          warnings,
+          timings,
+          concurrency,
+          backend,
+        )
+      : await applyFresh(
+          store,
+          projectRoot,
+          result.nodes,
+          resolve,
+          nativeTargets,
+          warnings,
+          timings,
+          concurrency,
+          backend,
+        );
     const applyMs = performance.now() - applyStartedAt;
 
     store.setMeta("schema_version", String(SCHEMA_VERSION));
     store.setMeta("project_root", projectRoot);
     store.setMeta("indexed_at", new Date().toISOString());
     store.setMeta("asset_count", String(store.assetCount()));
+    store.setMeta("indexer_backend", backend.name);
     if (result.packageFingerprint) {
       store.setMeta("package_discovery_fingerprint", result.packageFingerprint);
     }
@@ -136,6 +166,7 @@ export async function indexProject(
       unresolvedCount: store.unresolvedCount(),
       warnings,
       ...counts,
+      backend: backend.name,
       timings: {
         scanMs,
         applyMs,
@@ -163,9 +194,11 @@ async function applyFresh(
   projectRoot: string,
   nodes: AssetNode[],
   resolve: Resolver,
+  targets: Record<string, string>,
   warnings: ScanWarning[],
   timings: Pick<IndexTimings, "extractionMs" | "writeMs">,
   concurrency: number,
+  backend: SelectedIndexerBackend,
 ): Promise<ChangeCounts> {
   const nodeWriteStartedAt = performance.now();
   store.upsertNodes(nodes);
@@ -175,8 +208,10 @@ async function applyFresh(
     projectRoot,
     nodes,
     resolve,
+    targets,
     warnings,
     concurrency,
+    backend,
   );
   timings.extractionMs += performance.now() - extractionStartedAt;
   const edgeWriteStartedAt = performance.now();
@@ -192,9 +227,11 @@ async function applyIncremental(
   projectRoot: string,
   nodes: AssetNode[],
   resolve: Resolver,
+  targets: Record<string, string>,
   warnings: ScanWarning[],
   timings: Pick<IndexTimings, "extractionMs" | "writeMs">,
   concurrency: number,
+  backend: SelectedIndexerBackend,
 ): Promise<ChangeCounts> {
   const priorByPath = store.getNodeMtimes();
   const priorByGuid = new Map<string, { path: string; mtime: number }>();
@@ -266,8 +303,10 @@ async function applyIncremental(
     projectRoot,
     changed,
     resolve,
+    targets,
     warnings,
     concurrency,
+    backend,
   );
   timings.extractionMs += performance.now() - extractionStartedAt;
   const edgeWriteStartedAt = performance.now();
@@ -291,13 +330,41 @@ async function extractAll(
   projectRoot: string,
   nodes: AssetNode[],
   resolve: Resolver,
+  targets: Record<string, string>,
   warnings: ScanWarning[],
   concurrency: number,
+  backend: SelectedIndexerBackend,
 ): Promise<{
   edges: Edge[];
   unresolved: UnresolvedRef[];
   addressableGroups: AddressableGroup[];
 }> {
+  if (nodes.length === 0) {
+    return { edges: [], unresolved: [], addressableGroups: [] };
+  }
+
+  if (backend.name === "rust") {
+    const extractNative = backend.extractNative;
+    if (!extractNative) throw new Error("Rust indexer backend loaded without an extractor");
+    const output = await extractNative({
+      assets: nodes
+        .filter((node) => !node.isBinary)
+        .map((node) => ({
+          fromGuid: node.guid,
+          sourcePath: node.sourcePath ?? join(projectRoot, node.path),
+          path: node.path,
+        })),
+      targets,
+      threads: concurrency,
+    });
+    warnings.push(...output.warnings);
+    return {
+      edges: output.edges,
+      unresolved: output.unresolved,
+      addressableGroups: output.addressableGroups,
+    };
+  }
+
   const results = await mapWithConcurrency(nodes, concurrency, async (node) => {
     const result: {
       edges: Edge[];
@@ -362,6 +429,12 @@ function buildResolver(nodes: AssetNode[]): Resolver {
   const typeByGuid = new Map<string, AssetType>();
   for (const n of nodes) typeByGuid.set(n.guid, n.assetType);
   return (guid: string) => typeByGuid.get(guid) ?? null;
+}
+
+function buildNativeTargets(nodes: AssetNode[]): Record<string, string> {
+  const targets: Record<string, string> = {};
+  for (const node of nodes) targets[node.guid] = node.assetType;
+  return targets;
 }
 
 async function swapIntoPlace(tempPath: string, dbPath: string): Promise<void> {

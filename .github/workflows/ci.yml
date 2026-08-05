@@ -23,3 +23,22 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build:native
+      - run: cargo test --manifest-path rust/uasset-ref-extractor/Cargo.toml
+      - run: npm run test:native

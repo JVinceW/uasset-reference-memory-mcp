@@ -103,6 +103,7 @@ describe("indexProject fresh build", () => {
 
     const summary = await indexProject(root, { dbPath });
     expect(summary.assetCount).toBe(4); // 2 assets + 2 builtin nodes
+    expect(summary.backend).toBe("node");
     expect(summary.timings).toEqual({
       scanMs: expect.any(Number),
       applyMs: expect.any(Number),
@@ -117,6 +118,7 @@ describe("indexProject fresh build", () => {
     expect(store.getMeta("project_root")).toBe(root);
     expect(store.getMeta("asset_count")).toBe("4");
     expect(store.getMeta("indexed_at")).not.toBeNull();
+    expect(store.getMeta("indexer_backend")).toBe("node");
     store.close();
   });
 

@@ -1,6 +1,12 @@
 use std::collections::HashMap;
+use std::fs;
 
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+
+mod addressables;
+
+pub use addressables::{extract_addressable_group, AddressableGroup, AddressableGroupEntry};
 
 const ZERO_GUID: &str = "00000000000000000000000000000000";
 
@@ -38,8 +44,128 @@ pub struct UnresolvedRef {
     pub context: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchAssetInput {
+    pub from_guid: String,
+    pub source_path: String,
+    pub path: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtractBatchInput {
+    pub assets: Vec<BatchAssetInput>,
+    pub targets: HashMap<String, String>,
+    pub threads: usize,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchWarning {
+    pub kind: String,
+    pub path: String,
+    pub message: String,
+}
+
+#[derive(Debug, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtractBatchOutput {
+    pub edges: Vec<Edge>,
+    pub unresolved: Vec<UnresolvedRef>,
+    pub addressable_groups: Vec<AddressableGroup>,
+    pub warnings: Vec<BatchWarning>,
+}
+
+pub fn extract_batch(input: &ExtractBatchInput) -> Result<ExtractBatchOutput, String> {
+    let results = if input.assets.len() <= 1 {
+        input
+            .assets
+            .iter()
+            .map(|asset| extract_asset(asset, &input.targets))
+            .collect::<Vec<_>>()
+    } else {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(input.threads.max(1))
+            .build()
+            .map_err(|error| error.to_string())?;
+        pool.install(|| {
+            input
+                .assets
+                .par_iter()
+                .map(|asset| extract_asset(asset, &input.targets))
+                .collect::<Vec<_>>()
+        })
+    };
+    let mut output = ExtractBatchOutput::default();
+    for result in results {
+        output.edges.extend(result.edges);
+        output.unresolved.extend(result.unresolved);
+        output.addressable_groups.extend(result.addressable_groups);
+        output.warnings.extend(result.warnings);
+    }
+    Ok(output)
+}
+
+fn extract_asset(asset: &BatchAssetInput, targets: &HashMap<String, String>) -> ExtractBatchOutput {
+    let content = match fs::read_to_string(&asset.source_path) {
+        Ok(content) => content,
+        Err(_) => {
+            return ExtractBatchOutput {
+                warnings: vec![BatchWarning {
+                    kind: "unreadable-asset".to_string(),
+                    path: asset.path.clone(),
+                    message: format!(
+                        "could not read asset for reference extraction: {}",
+                        asset.path
+                    ),
+                }],
+                ..ExtractBatchOutput::default()
+            };
+        }
+    };
+    let extracted = extract_content(&content, &asset.from_guid, targets);
+    if extracted.binary_serialized {
+        return ExtractBatchOutput {
+            warnings: vec![BatchWarning {
+                kind: "binary-serialized".to_string(),
+                path: asset.path.clone(),
+                message: format!(
+                    "asset is binary-serialized; skipped reference extraction: {}",
+                    asset.path
+                ),
+            }],
+            ..ExtractBatchOutput::default()
+        };
+    }
+
+    let mut output = ExtractBatchOutput {
+        edges: extracted.edges,
+        unresolved: extracted.unresolved,
+        ..ExtractBatchOutput::default()
+    };
+    match extract_addressable_group(&content, &asset.from_guid, &asset.path) {
+        Ok(Some(group)) => output.addressable_groups.push(group),
+        Ok(None) => {}
+        Err(message) => output.warnings.push(BatchWarning {
+            kind: "unreadable-asset".to_string(),
+            path: asset.path.clone(),
+            message,
+        }),
+    }
+    output
+}
+
 pub fn extract(input: &ExtractInput, targets: &HashMap<String, String>) -> ExtractOutput {
-    if !input.content.trim_start().starts_with("%YAML") {
+    extract_content(&input.content, &input.from_guid, targets)
+}
+
+pub fn extract_content(
+    content: &str,
+    from_guid: &str,
+    targets: &HashMap<String, String>,
+) -> ExtractOutput {
+    if !content.trim_start().starts_with("%YAML") {
         return ExtractOutput {
             binary_serialized: true,
             ..ExtractOutput::default()
@@ -51,7 +177,7 @@ pub fn extract(input: &ExtractInput, targets: &HashMap<String, String>) -> Extra
     let mut unresolved = Vec::new();
     let mut last_key: Option<String> = None;
 
-    for line in input.content.split('\n') {
+    for line in content.split('\n') {
         if let Some(key) = key_at_line_start(line) {
             last_key = Some(key);
         }
@@ -70,14 +196,14 @@ pub fn extract(input: &ExtractInput, targets: &HashMap<String, String>) -> Extra
                 continue;
             };
             let guid = guid.to_ascii_lowercase();
-            if guid == ZERO_GUID || guid == input.from_guid {
+            if guid == ZERO_GUID || guid == from_guid {
                 continue;
             }
 
             let file_id = signed_field_value(group, "fileID:");
             let Some(asset_type) = targets.get(&guid) else {
                 unresolved.push(UnresolvedRef {
-                    from_guid: input.from_guid.clone(),
+                    from_guid: from_guid.to_string(),
                     to_guid: guid,
                     context: context.clone(),
                 });
@@ -96,7 +222,7 @@ pub fn extract(input: &ExtractInput, targets: &HashMap<String, String>) -> Extra
             } else {
                 edge_indices.insert(key, edges.len());
                 edges.push(Edge {
-                    from_guid: input.from_guid.clone(),
+                    from_guid: from_guid.to_string(),
                     to_guid: guid,
                     ref_kind,
                     file_id,
