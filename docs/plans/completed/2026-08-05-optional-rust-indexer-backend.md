@@ -116,5 +116,6 @@ Out of scope:
 
 The optional Rust backend is implemented without replacing Node discovery,
 incremental reconciliation, SQLite ownership, or the default parser. Windows
-x64 executed locally. Linux x64 GNU build and execution are release-gating CI
-checks because the current validation host is Windows.
+x64 executed locally. Linux x64 GNU, macOS x64, and macOS arm64 build and
+execution are release-gating CI checks because the current validation host is
+Windows.

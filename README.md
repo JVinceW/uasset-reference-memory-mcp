@@ -96,8 +96,9 @@ unity-asset-reference-mcp-index index /path/to/UnityProject --backend rust
 - `rust` requires a compatible native addon and fails clearly when unavailable.
 - `auto` uses Rust when the addon is available and otherwise falls back to Node.
 
-Prebuilt native packages initially target Windows x64 and Linux x64 GNU. Users
-do not need Cargo or a Rust toolchain. Other platforms continue to use Node.
+Prebuilt native packages target Windows x64, Linux x64 GNU, macOS x64, and
+macOS arm64. Users do not need Cargo or a Rust toolchain. Other platforms
+continue to use Node.
 
 Add this to your **Unity project's** `.gitignore` — ignore the live index, but
 commit the config and (optional) shared snapshot:

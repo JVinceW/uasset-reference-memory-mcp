@@ -20,14 +20,18 @@
     "binaryName": "uasset-ref-indexer",
     "targets": [
       "x86_64-pc-windows-msvc",
-      "x86_64-unknown-linux-gnu"
+      "x86_64-unknown-linux-gnu",
+      "x86_64-apple-darwin",
+      "aarch64-apple-darwin"
     ]
   },
   "engines": {
     "node": ">=20"
   },
   "optionalDependencies": {
-    "unity-asset-reference-mcp-native-win32-x64-msvc": "0.3.3",
-    "unity-asset-reference-mcp-native-linux-x64-gnu": "0.3.3"
+    "unity-asset-reference-mcp-native-darwin-arm64": "0.3.3",
+    "unity-asset-reference-mcp-native-darwin-x64": "0.3.3",
+    "unity-asset-reference-mcp-native-linux-x64-gnu": "0.3.3",
+    "unity-asset-reference-mcp-native-win32-x64-msvc": "0.3.3"
   }
 }
